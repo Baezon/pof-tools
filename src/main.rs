@@ -732,6 +732,7 @@ fn main() {
 
     let mut undo_history = undo::History::new();
 
+    let mut camera_drag = false;
     let mut errored = None;
     info!("Beginning event loop...");
 
@@ -756,7 +757,8 @@ fn main() {
                     use glium::Surface as _;
                     let mut target = display.draw();
 
-                    target.clear_color_and_depth((0.0, 0.0, 0.0, 1.0), 1.0);
+                    let [r, g, b, _] = pt_gui.viewport_background.to_array().map(|c| f32::from(c) / 255.0);
+                    target.clear_color_srgb_and_depth((r, g, b, 1.0), 1.0);
 
                     // undo/redo
                     if egui.egui_ctx().input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Z)) {
@@ -816,14 +818,16 @@ fn main() {
 
                     // handle user interactions like rotating the camera
                     let rect = egui.egui_ctx().available_rect(); // the rectangle not covered by egui UI, i.e. the 3d viewport
-                    let mut mouse_in_3d_viewport = false;
-                    egui.egui_ctx().input(|input| {
-                        let mouse_pos = input.pointer.hover_pos();
-                        mouse_in_3d_viewport = mouse_pos.is_some_and(|hover_pos| rect.contains(hover_pos));
+                    let ctx = egui.egui_ctx();
+                    let in_viewport = |pos| rect.contains(pos) && ctx.layer_id_at(pos).is_some_and(|layer| layer.order == egui::Order::Background);
+                    let mouse_in_3d_viewport = ctx.pointer_hover_pos().is_some_and(in_viewport);
+                    // Remember where the drag started, even if a popup closes or the pointer leaves it.
+                    if ctx.input(|i| i.pointer.any_pressed()) {
+                        camera_drag = ctx.input(|i| i.pointer.press_origin()).is_some_and(in_viewport);
+                    }
+                    ctx.input(|input| {
                         if rect.is_positive() {
-                            let last_click_pos = input.pointer.press_origin();
-                            let clicked_in_3d_viewport = last_click_pos.is_some_and(|hover_pos| rect.contains(hover_pos));
-                            if clicked_in_3d_viewport {
+                            if camera_drag && mouse_in_3d_viewport {
                                 if !input.modifiers.shift && input.pointer.button_down(egui::PointerButton::Secondary) {
                                     pt_gui.camera_heading += input.pointer.delta().x * -0.01;
                                     pt_gui.camera_pitch += input.pointer.delta().y * -0.01;
@@ -1015,6 +1019,7 @@ fn main() {
                         let uniforms = glium::uniform! {
                             vert_matrix: vert_matrix,
                             tex: &pt_gui.graphics.orient_billboards[i],
+                            background: egui::Rgba::from(pt_gui.viewport_background).to_array(),
                         };
 
                         target
@@ -2522,11 +2527,14 @@ in vec2 v_uv;
 out vec4 color;
 
 uniform sampler2D tex;
+uniform vec4 background;
 
 void main() {
-    vec4 tex_color = texture(tex, v_uv);
-
-    color = tex_color;
+    // The orientation labels are gray on opaque black. Use their brightness as a mask.
+    float mask = texture(tex, v_uv).r;
+    float luminance = dot(background.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 ink = luminance > 0.179 ? vec3(0.0) : vec3(1.0);
+    color = vec4(mix(background.rgb, ink, mix(mask, sqrt(mask), smoothstep(0.0, 0.15, luminance))), 1.0);
 }
 "#;
 

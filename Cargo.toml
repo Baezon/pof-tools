@@ -17,6 +17,7 @@ nalgebra-glm = "0.18.0"
 native-dialog = "0.6.3"
 crossbeam = "0.8.1"
 image = "0.24.1"
+dds = { version = "0.2.0", default-features = false }
 # for logging
 simplelog = { version = "0.12.2", default-features = false }
 log = "0.4.14"

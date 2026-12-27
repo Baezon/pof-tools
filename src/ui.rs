@@ -530,6 +530,7 @@ pub(crate) struct PofToolsGui {
 
     pub ui_state: UiState,
     pub display_mode: DisplayMode,
+    pub viewport_background: Color32,
     pub glow_point_simulation: bool,
     pub always_show_bbox: bool,
     pub always_show_radius: bool,
@@ -585,6 +586,7 @@ impl PofToolsGui {
             glow_point_sim_start: std::time::Instant::now(),
             ui_state: Default::default(),
             display_mode: DisplayMode::Textured,
+            viewport_background: Color32::BLACK,
             always_show_bbox: false,
             always_show_offset: false,
             always_show_radius: false,
@@ -931,6 +933,31 @@ impl PofToolsGui {
                         self.camera_pitch = FRAC_PI_2;
                         ui.close_menu();
                     }
+                    ui.separator();
+                    ui.menu_button("Background color", |ui| {
+                        use egui::color_picker::{color_picker_color32, Alpha};
+
+                        ui.horizontal(|ui| {
+                            for (name, color) in [
+                                ("Charcoal", Color32::from_gray(45)),
+                                ("Slate blue", Color32::from_rgb(58, 68, 82)),
+                                ("Medium gray", Color32::from_gray(116)),
+                                ("Cool gray", Color32::from_rgb(163, 176, 190)),
+                                ("Warm white", Color32::from_rgb(238, 235, 221)),
+                            ] {
+                                let swatch = Button::new("").fill(color).min_size(egui::vec2(30.0, 22.0));
+                                if ui.add(swatch).on_hover_text(name).clicked() {
+                                    self.viewport_background = color;
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                        ui.separator();
+                        color_picker_color32(ui, &mut self.viewport_background, Alpha::Opaque);
+                        if ui.button("Reset to black").clicked() {
+                            self.viewport_background = Color32::BLACK;
+                        }
+                    });
                 });
 
                 ui.separator();
@@ -1638,7 +1665,10 @@ impl PofToolsGui {
         egui::CentralPanel::default()
             .frame(egui::Frame::none().inner_margin(egui::style::Margin::same(5.0)))
             .show(ctx, |ui| {
-                ui.visuals_mut().override_text_color = Some(Color32::from_gray(80));
+                // Choose the higher contrast text color using the background's linear luminance.
+                let [r, g, b, _] = egui::Rgba::from(self.viewport_background).to_array();
+                let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                ui.visuals_mut().override_text_color = Some(if luminance > 0.179 { Color32::BLACK } else { Color32::WHITE });
                 if self.actually_dragging {
                     ui.label("Use shift, ctrl, or alt to constrain movement axes");
                 } else {

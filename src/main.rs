@@ -30,7 +30,7 @@ use std::{
     collections::HashMap,
     f32::consts::PI,
     fs::File,
-    io::{Cursor, Read},
+    io::{BufReader, Cursor},
     ops::{Deref, DerefMut},
     path::PathBuf,
     sync::mpsc::{Receiver, TryRecvError},
@@ -40,6 +40,7 @@ use ui::{PofToolsGui, TreeValue};
 use winit::window::Window;
 
 mod primitives;
+mod texture;
 mod ui;
 mod ui_import;
 mod ui_properties_panel;
@@ -628,7 +629,7 @@ impl PofToolsGui {
         // the texture loading thread
         std::thread::spawn(move || {
             for (i, tex_name) in textures.iter().enumerate() {
-                if let Some((mut file, format)) = ["png", "dds"].iter().find_map(|ext| {
+                if let Some((file, format)) = ["png", "dds"].iter().find_map(|ext| {
                     if let Ok(file) = std::fs::File::open(path.with_file_name(format!("{}.{}", tex_name, ext))) {
                         Some((file, image::ImageFormat::from_extension(ext).unwrap()))
                     } else {
@@ -638,13 +639,14 @@ impl PofToolsGui {
                         ))
                     }
                 }) {
-                    let mut buf = vec![];
-                    if let Err(e) = file.read_to_end(&mut buf) {
-                        error!("Failed to load texture {}.{}: {:?}", tex_name, format.extensions_str()[0], e);
-                        continue;
-                    }
-                    let image = match image::load(Cursor::new(buf), format) {
-                        Ok(image) => image.to_rgba8(),
+                    let reader = BufReader::new(file);
+                    let result = if format == image::ImageFormat::Dds {
+                        texture::decode_dds(reader)
+                    } else {
+                        image::load(reader, format).map(|image| image.into_rgba8()).map_err(Into::into)
+                    };
+                    let image = match result {
+                        Ok(image) => image,
                         Err(e) => {
                             error!("Failed to load texture {}.{}: {:?}", tex_name, format.extensions_str()[0], e);
                             continue;

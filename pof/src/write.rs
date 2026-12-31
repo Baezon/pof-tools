@@ -454,7 +454,7 @@ impl Model {
                 shield_data.polygons.write_to(w)
             })?;
 
-            if self.version >= Version::V21_18 {
+            if self.version >= Version::V21_17 {
                 write_chunk(w, if self.version >= Version::V22_00 { b"SLC2" } else { b"SLDC" }, shield_data.collision_tree.as_ref())?;
             }
         }
